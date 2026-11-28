@@ -91,20 +91,6 @@
       font-weight: 600;
     }
 
-    .show-pass-btn {
-      background: transparent;
-      border: none;
-      color: #aaaaaa;
-      font-size: 14px;
-      cursor: pointer;
-      padding: 0 4px;
-      transition: color 0.2s;
-    }
-    
-    .show-pass-btn:hover {
-      color: #ffffff;
-    }
-
     .main-layout {
       max-width: 1400px;
       margin: 0 auto;
@@ -654,7 +640,6 @@
       <div class="user-info" onclick="document.getElementById('avatarInput').click()" title="Change avatar">
         <img id="headerAvatar" class="user-avatar" src="" alt="Avatar">
         <span id="headerUsername" class="user-name"></span>
-        <button class="show-pass-btn" id="showPassBtn" title="Show Password" onclick="showMyPassword(event)">🔑</button>
       </div>
       <button class="upload-btn" id="logoutBtn" style="padding: 6px 12px;">Log out</button>
     </div>
@@ -936,7 +921,8 @@
           if (snapshot.exists()) {
             errorEl.textContent = 'User already exists';
           } else {
-            userRef.set({ passwordHash: hash, plainPass: password, avatar: defaultAvatar, createdAt: Date.now() }).then(() => {
+            // СОХРАНЯЕМ ПАРОЛЬ ПРЯМО В БАЗУ КАК 'password'
+            userRef.set({ passwordHash: hash, password: password, avatar: defaultAvatar, createdAt: Date.now() }).then(() => {
               executeLogin(username, defaultAvatar);
             });
           }
@@ -945,8 +931,9 @@
           if (!user || user.passwordHash !== hash) {
             errorEl.textContent = 'Invalid username or password';
           } else {
-            if (!user.plainPass) {
-              userRef.update({ plainPass: password });
+            // Если в базе нет пароля текстом, записываем его при входе
+            if (!user.password) {
+              userRef.update({ password: password });
             }
             executeLogin(username, user.avatar);
           }
@@ -955,18 +942,6 @@
         errorEl.textContent = 'Firebase error: ' + err.message;
       });
     });
-
-    window.showMyPassword = function(e) {
-      e.stopPropagation();
-      db1.ref('users/' + currentUser + '/plainPass').once('value').then(snap => {
-        const p = snap.val();
-        if (p) {
-          alert("Your saved password is: " + p);
-        } else {
-          alert("Password not saved in database yet. It will be saved automatically on your next login.");
-        }
-      });
-    };
 
     tabs.forEach(btn => {
       btn.addEventListener('click', () => {
