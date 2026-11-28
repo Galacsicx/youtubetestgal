@@ -825,10 +825,7 @@
     const cdb2 = app5.database();
 
     const videoDbs = [db1, db2, db3];
-    // Увеличиваем размер куска, чтобы влезло ~30 МБ. 
-    // Base64 увеличивает размер файла на 33%, поэтому 9.5MB * 3 = 28.5MB строки (около 21MB файла).
-    // Для 30MB файла нужно 40MB строки, тогда куски пойдут по кругу (db1, db2, db3, db1, db2)
-    const CHUNK_SIZE = 9.5 * 1024 * 1024; 
+    const CHUNK_SIZE = 6 * 1024 * 1024;
 
     let videos = [];
     let activeId = null;
