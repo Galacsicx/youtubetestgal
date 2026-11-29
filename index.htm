@@ -1,4 +1,5 @@
-﻿<html lang="en">
+﻿<!DOCTYPE html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -751,7 +752,7 @@
   </div>
 
   <script>
- 
+    // Защита от F12 и правой кнопки мыши
     document.addEventListener('keydown', function(e) {
         if (e.key === 'F12' || 
            (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C')) || 
@@ -825,7 +826,10 @@
     const cdb2 = app5.database();
 
     const videoDbs = [db1, db2, db3];
-    const CHUNK_SIZE = 6 * 1024 * 1024;
+    
+    // 7 МБ на кусок (безопасно для лимитов Firebase)
+    const CHUNK_SIZE = 7 * 1024 * 1024; 
+    const MAX_FILE_SIZE = 30 * 1024 * 1024; // 30 МБ
 
     let videos = [];
     let activeId = null;
@@ -1098,6 +1102,12 @@
       if (files.length === 0 || !currentUser) return;
 
       files.forEach(file => {
+        // Проверка на 30 МБ
+        if (file.size > MAX_FILE_SIZE) {
+          alert(`Video "${file.name}" is too large (${(file.size/1024/1024).toFixed(1)} MB). Limit 30 MB.`);
+          return;
+        }
+
         const cleanName = file.name.replace(/\.[^/.]+$/, "");
         const reader = new FileReader();
         
@@ -1109,10 +1119,11 @@
 
           for (let i = 0; i < numChunks; i++) {
             const chunk = base64Data.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-            const targetDb = videoDbs[i % 3];
+            const targetDb = videoDbs[i % 3]; // Распределяем по 3 базам
             promises.push(targetDb.ref('videos_data/' + videoId + '/chunk' + i).set(chunk));
           }
 
+          // Ждем загрузки всех кусков. Если хоть один упадет - покажем ошибку
           Promise.all(promises).then(() => {
             return db1.ref('videos_meta/' + videoId).set({
               title: cleanName,
@@ -1121,8 +1132,10 @@
               views: 0,
               chunks: numChunks
             });
+          }).then(() => {
+             // Успешно загружено
           }).catch(err => {
-            alert("Database upload error: " + err.message);
+            alert("Upload error: " + err.message + ". Make sure you set rules to 'true' on all 5 Firebase databases.");
           });
         };
         reader.readAsDataURL(file);
@@ -1188,7 +1201,6 @@
 
       activeId = id;
       
-      // Прячем Edit View, показываем плеер
       editView.style.display = 'none';
       playerWrapper.style.display = 'block';
       
@@ -1371,7 +1383,6 @@
       editingVideoId = id;
       newThumbnailBase64 = null;
       
-      // Скрываем плеер и комментарии, показываем форму редактирования
       playerWrapper.style.display = 'none';
       sidebar.style.display = 'none';
       editView.style.display = 'block';
@@ -1416,7 +1427,6 @@
       editingVideoId = null;
       newThumbnailBase64 = null;
       
-      // Возвращаем плеер
       if (activeId) {
         playerWrapper.style.display = 'block';
         if (window.innerWidth > 950) {
@@ -1450,7 +1460,6 @@
         editingVideoId = null;
         newThumbnailBase64 = null;
         
-        // Возвращаем плеер
         if (activeId) {
           playerWrapper.style.display = 'block';
           if (window.innerWidth > 950) {
