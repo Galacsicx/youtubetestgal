@@ -287,6 +287,15 @@
       font-size: 13px;
       font-weight: 600;
       color: #f1f1f1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .author-badge {
+      color: #ff4e4e;
+      font-size: 12px;
+      font-weight: bold;
     }
 
     .comment-time {
@@ -531,7 +540,7 @@
       background: #e5e5e5;
     }
 
-    /* Inline Edit View Styles (Replaces Player) */
+    /* Inline Edit View Styles */
     #editView {
       display: none;
       width: 100%;
@@ -564,29 +573,6 @@
       height: 100%;
       object-fit: cover;
       display: none;
-    }
-
-    .edit-thumb-overlay {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: absolute;
-      inset: 0;
-      background: rgba(0,0,0,0.4);
-      transition: background 0.2s;
-    }
-
-    .edit-thumb-container:hover .edit-thumb-overlay {
-      background: rgba(0,0,0,0.6);
-    }
-
-    .edit-thumb-text {
-      color: #ffffff;
-      font-size: 16px;
-      font-weight: 600;
-      background: rgba(0, 0, 0, 0.6);
-      padding: 8px 16px;
-      border-radius: 20px;
     }
 
     .edit-title-input {
@@ -737,9 +723,6 @@
         <input type="file" id="editThumbInput" accept="image/*" style="display: none;">
         <div class="edit-thumb-container" onclick="document.getElementById('editThumbInput').click()">
           <img id="editThumbPreviewImg" src="">
-          <div class="edit-thumb-overlay" id="editThumbOverlay">
-            <div class="edit-thumb-text">Click to change thumbnail</div>
-          </div>
         </div>
 
         <input type="text" id="editTitleInput" class="edit-title-input" placeholder="Video Title">
@@ -889,7 +872,6 @@
     const editTitleInput = document.getElementById('editTitleInput');
     const editThumbInput = document.getElementById('editThumbInput');
     const editThumbPreviewImg = document.getElementById('editThumbPreviewImg');
-    const editThumbOverlay = document.getElementById('editThumbOverlay');
     const saveEditBtn = document.getElementById('saveEditBtn');
     const cancelEditBtn = document.getElementById('cancelEditBtn');
 
@@ -997,16 +979,29 @@
       const hash = await hashPassword(password);
       const userRef = db1.ref('users/' + username);
 
-      userRef.once('value').then(snapshot => {
-        if (mode === 'register') {
-          if (snapshot.exists()) {
-            errorEl.textContent = 'User already exists';
+      if (mode === 'register') {
+        // Проверка без учета регистра
+        db1.ref('users').once('value').then(snap => {
+          const users = snap.val() || {};
+          const lowerUsername = username.toLowerCase();
+          let exists = false;
+          for (let u in users) {
+            if (u.toLowerCase() === lowerUsername) {
+              exists = true;
+              break;
+            }
+          }
+          
+          if (exists) {
+            errorEl.textContent = 'User already exists (case-insensitive)';
           } else {
             userRef.set({ passwordHash: hash, password: password, avatar: defaultAvatar, createdAt: Date.now() }).then(() => {
               executeLogin(username, defaultAvatar);
             });
           }
-        } else {
+        });
+      } else {
+        userRef.once('value').then(snapshot => {
           const user = snapshot.val();
           if (!user || user.passwordHash !== hash) {
             errorEl.textContent = 'Invalid username or password';
@@ -1016,10 +1011,10 @@
             }
             executeLogin(username, user.avatar);
           }
-        }
-      }).catch(err => {
-        errorEl.textContent = 'Firebase error: ' + err.message;
-      });
+        }).catch(err => {
+          errorEl.textContent = 'Firebase error: ' + err.message;
+        });
+      }
     });
 
     tabs.forEach(btn => {
@@ -1303,6 +1298,10 @@
     function renderCommentsUI(videoId) {
       commentsList.innerHTML = '';
       
+      const currentVideo = videos.find(v => v.id === videoId);
+      const videoUploader = currentVideo ? currentVideo.uploader : '';
+      const videoUploaderAvatar = currentVideo ? currentVideo.avatar : defaultAvatar;
+
       const allComments = [];
       Object.keys(currentComments1).forEach(k => allComments.push({ id: k, dbIndex: 1, ...currentComments1[k] }));
       Object.keys(currentComments2).forEach(k => allComments.push({ id: k, dbIndex: 2, ...currentComments2[k] }));
@@ -1324,11 +1323,36 @@
         const year = date.getFullYear();
         const timeString = `${day}.${month}.${year}`;
 
+        // Badge if author
+        let authorBadge = '';
+        if (c.author === videoUploader) {
+          authorBadge = ` <span class="author-badge">• author</span>`;
+        }
+
+        // Liked by author heart
+        let likedHTML = '';
+        if (c.likedByAuthor) {
+          likedHTML = `
+            <span style="display: inline-flex; align-items: center; margin-left: 6px; gap: 4px;" title="Liked by author">
+              <img src="${videoUploaderAvatar}" style="width: 16px; height: 16px; border-radius: 50%; object-fit: cover;">
+              <span style="color: #ff4e4e; font-size: 14px;">❤️</span>
+            </span>
+          `;
+        }
+
+        // Like Button for Video Author
+        let likeBtnHTML = '';
+        if (currentUser === videoUploader && !c.likedByAuthor && c.author !== videoUploader) {
+          likeBtnHTML = `<button onclick="likeComment(event, '${videoId}', '${c.id}', ${c.dbIndex})" style="background: transparent; border: 1px solid #3f3f3f; color: #aaaaaa; padding: 2px 8px; border-radius: 12px; font-size: 11px; cursor: pointer; margin-left: 8px; transition: 0.2s;" onmouseover="this.style.color='#fff';this.style.borderColor='#fff'" onmouseout="this.style.color='#aaa';this.style.borderColor='#3f3f3f'">❤️ Like</button>`;
+        }
+
+        const safeAuthor = escapeHTML(c.author);
+
         div.innerHTML = `
           <img class="comment-user-avatar" src="${c.avatar || defaultAvatar}" alt="">
           <div class="comment-content">
             <div class="comment-meta">
-              <span class="comment-author">${escapeHTML(c.author)}</span>
+              <span class="comment-author">${safeAuthor}${authorBadge}${likedHTML}${likeBtnHTML}</span>
               <span class="comment-time">${timeString}</span>
             </div>
             <div class="comment-text">${escapeHTML(c.text)}</div>
@@ -1357,6 +1381,12 @@
         alert("Error sending comment: " + err.message);
       });
     }
+
+    window.likeComment = function(event, videoId, commentId, dbIndex) {
+      event.stopPropagation();
+      const targetDb = dbIndex === 1 ? cdb1 : cdb2;
+      targetDb.ref(`comments/${videoId}/${commentId}/likedByAuthor`).set(true);
+    };
 
     submitCommentBtn.addEventListener('click', submitComment);
     
@@ -1389,14 +1419,14 @@
       newThumbnailBase64 = null;
       
       playerWrapper.style.display = 'none';
-      commentsSection.style.display = 'none'; // Скрываем комменты!
+      commentsSection.style.display = 'none';
       editView.style.display = 'flex';
       
       if (window.innerWidth <= 950) {
         sidebar.style.display = 'none';
         mobileBackBtn.style.display = 'none';
       } else {
-        sidebar.style.display = 'flex'; // Оставляем "All videos" на ПК
+        sidebar.style.display = 'flex';
       }
 
       editTitleInput.value = vid.title;
@@ -1404,11 +1434,9 @@
       if (vid.thumbnail) {
         editThumbPreviewImg.src = vid.thumbnail;
         editThumbPreviewImg.style.display = 'block';
-        editThumbOverlay.style.display = 'flex';
       } else {
         editThumbPreviewImg.src = "";
         editThumbPreviewImg.style.display = 'none';
-        editThumbOverlay.style.display = 'flex';
       }
     };
 
@@ -1421,7 +1449,6 @@
         newThumbnailBase64 = evt.target.result;
         editThumbPreviewImg.src = newThumbnailBase64;
         editThumbPreviewImg.style.display = 'block';
-        editThumbOverlay.style.display = 'flex';
       };
       reader.readAsDataURL(file);
       editThumbInput.value = '';
@@ -1434,7 +1461,7 @@
       
       if (activeId) {
         playerWrapper.style.display = 'block';
-        commentsSection.style.display = 'block'; // Возвращаем комменты
+        commentsSection.style.display = 'block';
         if (window.innerWidth > 950) {
           sidebar.style.display = 'flex';
         } else {
@@ -1468,7 +1495,7 @@
         
         if (activeId) {
           playerWrapper.style.display = 'block';
-          commentsSection.style.display = 'block'; // Возвращаем комменты
+          commentsSection.style.display = 'block';
           if (window.innerWidth > 950) {
             sidebar.style.display = 'flex';
           } else {
