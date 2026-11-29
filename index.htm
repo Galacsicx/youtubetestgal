@@ -531,33 +531,27 @@
       background: #e5e5e5;
     }
 
-    /* Inline Edit View Styles */
+    /* Inline Edit View Styles (Matching Player container) */
     #editView {
       display: none;
-      background: #181818;
-      border: 1px solid #272727;
-      border-radius: 12px;
-      padding: 24px;
       width: 100%;
-      max-width: 800px;
-      margin: 0 auto;
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      flex-direction: column;
+      gap: 12px;
     }
 
     .edit-thumb-container {
       width: 100%;
-      height: 200px;
-      background: #0f0f0f;
-      border: 2px dashed #3f3f3f;
-      border-radius: 10px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 20px;
+      aspect-ratio: 16 / 9;
+      background-color: #000000;
+      border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
       overflow: hidden;
       cursor: pointer;
       position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px dashed #3f3f3f;
       transition: border-color 0.2s;
     }
 
@@ -569,28 +563,44 @@
       width: 100%;
       height: 100%;
       object-fit: cover;
+      display: none;
+    }
+
+    .edit-thumb-overlay {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: absolute;
+      inset: 0;
+      background: rgba(0,0,0,0.5);
+      transition: background 0.2s;
+    }
+
+    .edit-thumb-container:hover .edit-thumb-overlay {
+      background: rgba(0,0,0,0.7);
     }
 
     .edit-thumb-icon {
       font-size: 48px;
-      color: #717171;
+      color: #aaaaaa;
       margin-bottom: 8px;
     }
 
     .edit-thumb-text {
-      color: #aaaaaa;
+      color: #ffffff;
       font-size: 14px;
+      font-weight: 600;
     }
 
     .edit-title-input {
       width: 100%;
-      background: #0f0f0f;
+      background: #181818;
       border: 1px solid #272727;
       color: #ffffff;
       padding: 12px 14px;
       border-radius: 10px;
       font-size: 16px;
-      margin-bottom: 20px;
       outline: none;
     }
 
@@ -726,13 +736,15 @@
         </div>
       </div>
 
-      <!-- Inline Edit View -->
+      <!-- Inline Edit View (Matches Player dimensions exactly) -->
       <div id="editView">
         <input type="file" id="editThumbInput" accept="image/*" style="display: none;">
         <div class="edit-thumb-container" onclick="document.getElementById('editThumbInput').click()">
-          <div class="edit-thumb-icon" id="editThumbIcon">📷</div>
-          <div class="edit-thumb-text" id="editThumbText">Upload Thumbnail</div>
-          <img id="editThumbPreviewImg" src="" style="display: none;">
+          <img id="editThumbPreviewImg" src="">
+          <div class="edit-thumb-overlay" id="editThumbOverlay">
+            <div class="edit-thumb-icon">📷</div>
+            <div class="edit-thumb-text">Change Thumbnail</div>
+          </div>
         </div>
 
         <input type="text" id="editTitleInput" class="edit-title-input" placeholder="Video Title">
@@ -827,8 +839,8 @@
 
     const videoDbs = [db1, db2, db3];
     
-    // 7 МБ на кусок (безопасно для лимитов Firebase)
-    const CHUNK_SIZE = 7 * 1024 * 1024; 
+    // 4 МБ на кусок для надежности
+    const CHUNK_SIZE = 4 * 1024 * 1024; 
     const MAX_FILE_SIZE = 30 * 1024 * 1024; // 30 МБ
 
     let videos = [];
@@ -883,8 +895,7 @@
     const editTitleInput = document.getElementById('editTitleInput');
     const editThumbInput = document.getElementById('editThumbInput');
     const editThumbPreviewImg = document.getElementById('editThumbPreviewImg');
-    const editThumbIcon = document.getElementById('editThumbIcon');
-    const editThumbText = document.getElementById('editThumbText');
+    const editThumbOverlay = document.getElementById('editThumbOverlay');
     const saveEditBtn = document.getElementById('saveEditBtn');
     const cancelEditBtn = document.getElementById('cancelEditBtn');
 
@@ -1102,11 +1113,12 @@
       if (files.length === 0 || !currentUser) return;
 
       files.forEach(file => {
-        // Проверка на 30 МБ
         if (file.size > MAX_FILE_SIZE) {
           alert(`Video "${file.name}" is too large (${(file.size/1024/1024).toFixed(1)} MB). Limit 30 MB.`);
           return;
         }
+
+        alert("Uploading started. Please wait, this may take a minute...");
 
         const cleanName = file.name.replace(/\.[^/.]+$/, "");
         const reader = new FileReader();
@@ -1119,11 +1131,10 @@
 
           for (let i = 0; i < numChunks; i++) {
             const chunk = base64Data.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-            const targetDb = videoDbs[i % 3]; // Распределяем по 3 базам
+            const targetDb = videoDbs[i % 3]; 
             promises.push(targetDb.ref('videos_data/' + videoId + '/chunk' + i).set(chunk));
           }
 
-          // Ждем загрузки всех кусков. Если хоть один упадет - покажем ошибку
           Promise.all(promises).then(() => {
             return db1.ref('videos_meta/' + videoId).set({
               title: cleanName,
@@ -1133,9 +1144,9 @@
               chunks: numChunks
             });
           }).then(() => {
-             // Успешно загружено
+             // Успешно
           }).catch(err => {
-            alert("Upload error: " + err.message + ". Make sure you set rules to 'true' on all 5 Firebase databases.");
+            alert("Upload error: " + err.message + ". Check your Firebase rules.");
           });
         };
         reader.readAsDataURL(file);
@@ -1259,10 +1270,13 @@
             
             if (fullBase64) {
               mainPlayer.src = fullBase64;
-              mainPlayer.play().catch(() => {});
+              mainPlayer.load();
+              mainPlayer.play().catch(e => console.log("Play error: ", e));
             } else {
               alert("Error: Parts of video not found");
             }
+          }).catch(err => {
+            alert("Chunk load error: " + err.message);
           });
         }
       }).catch(err => {
@@ -1385,7 +1399,7 @@
       
       playerWrapper.style.display = 'none';
       sidebar.style.display = 'none';
-      editView.style.display = 'block';
+      editView.style.display = 'flex';
       
       if (window.innerWidth <= 950) {
         mobileBackBtn.style.display = 'none';
@@ -1396,13 +1410,11 @@
       if (vid.thumbnail) {
         editThumbPreviewImg.src = vid.thumbnail;
         editThumbPreviewImg.style.display = 'block';
-        editThumbIcon.style.display = 'none';
-        editThumbText.style.display = 'none';
+        editThumbOverlay.style.display = 'flex';
       } else {
         editThumbPreviewImg.src = "";
         editThumbPreviewImg.style.display = 'none';
-        editThumbIcon.style.display = 'block';
-        editThumbText.style.display = 'block';
+        editThumbOverlay.style.display = 'flex';
       }
     };
 
@@ -1415,8 +1427,7 @@
         newThumbnailBase64 = evt.target.result;
         editThumbPreviewImg.src = newThumbnailBase64;
         editThumbPreviewImg.style.display = 'block';
-        editThumbIcon.style.display = 'none';
-        editThumbText.style.display = 'none';
+        editThumbOverlay.style.display = 'flex';
       };
       reader.readAsDataURL(file);
       editThumbInput.value = '';
