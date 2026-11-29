@@ -531,7 +531,7 @@
       background: #e5e5e5;
     }
 
-    /* Inline Edit View Styles (Matching Player container) */
+    /* Inline Edit View Styles (Replaces Player) */
     #editView {
       display: none;
       width: 100%;
@@ -568,29 +568,25 @@
 
     .edit-thumb-overlay {
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
       position: absolute;
       inset: 0;
-      background: rgba(0,0,0,0.5);
+      background: rgba(0,0,0,0.4);
       transition: background 0.2s;
     }
 
     .edit-thumb-container:hover .edit-thumb-overlay {
-      background: rgba(0,0,0,0.7);
-    }
-
-    .edit-thumb-icon {
-      font-size: 48px;
-      color: #aaaaaa;
-      margin-bottom: 8px;
+      background: rgba(0,0,0,0.6);
     }
 
     .edit-thumb-text {
       color: #ffffff;
-      font-size: 14px;
+      font-size: 16px;
       font-weight: 600;
+      background: rgba(0, 0, 0, 0.6);
+      padding: 8px 16px;
+      border-radius: 20px;
     }
 
     .edit-title-input {
@@ -736,14 +732,13 @@
         </div>
       </div>
 
-      <!-- Inline Edit View (Matches Player dimensions exactly) -->
+      <!-- Inline Edit View -->
       <div id="editView">
         <input type="file" id="editThumbInput" accept="image/*" style="display: none;">
         <div class="edit-thumb-container" onclick="document.getElementById('editThumbInput').click()">
           <img id="editThumbPreviewImg" src="">
           <div class="edit-thumb-overlay" id="editThumbOverlay">
-            <div class="edit-thumb-icon">📷</div>
-            <div class="edit-thumb-text">Change Thumbnail</div>
+            <div class="edit-thumb-text">Click to change thumbnail</div>
           </div>
         </div>
 
@@ -764,7 +759,7 @@
   </div>
 
   <script>
-    // Защита от F12 и правой кнопки мыши
+    // Защита от F12
     document.addEventListener('keydown', function(e) {
         if (e.key === 'F12' || 
            (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C')) || 
@@ -839,8 +834,7 @@
 
     const videoDbs = [db1, db2, db3];
     
-    // 4 МБ на кусок для надежности
-    const CHUNK_SIZE = 4 * 1024 * 1024; 
+    const CHUNK_SIZE = 4 * 1024 * 1024; // 4 МБ
     const MAX_FILE_SIZE = 30 * 1024 * 1024; // 30 МБ
 
     let videos = [];
@@ -1118,7 +1112,7 @@
           return;
         }
 
-        alert("Uploading started. Please wait, this may take a minute...");
+        alert("Uploading started. Please wait...");
 
         const cleanName = file.name.replace(/\.[^/.]+$/, "");
         const reader = new FileReader();
@@ -1214,7 +1208,6 @@
       
       editView.style.display = 'none';
       playerWrapper.style.display = 'block';
-      
       commentsSection.style.display = 'block';
       mainPlayer.controls = true;
       
@@ -1271,12 +1264,10 @@
             if (fullBase64) {
               mainPlayer.src = fullBase64;
               mainPlayer.load();
-              mainPlayer.play().catch(e => console.log("Play error: ", e));
+              mainPlayer.play().catch(() => {});
             } else {
               alert("Error: Parts of video not found");
             }
-          }).catch(err => {
-            alert("Chunk load error: " + err.message);
           });
         }
       }).catch(err => {
@@ -1398,11 +1389,14 @@
       newThumbnailBase64 = null;
       
       playerWrapper.style.display = 'none';
-      sidebar.style.display = 'none';
+      commentsSection.style.display = 'none'; // Скрываем комменты!
       editView.style.display = 'flex';
       
       if (window.innerWidth <= 950) {
+        sidebar.style.display = 'none';
         mobileBackBtn.style.display = 'none';
+      } else {
+        sidebar.style.display = 'flex'; // Оставляем "All videos" на ПК
       }
 
       editTitleInput.value = vid.title;
@@ -1440,6 +1434,7 @@
       
       if (activeId) {
         playerWrapper.style.display = 'block';
+        commentsSection.style.display = 'block'; // Возвращаем комменты
         if (window.innerWidth > 950) {
           sidebar.style.display = 'flex';
         } else {
@@ -1473,6 +1468,7 @@
         
         if (activeId) {
           playerWrapper.style.display = 'block';
+          commentsSection.style.display = 'block'; // Возвращаем комменты
           if (window.innerWidth > 950) {
             sidebar.style.display = 'flex';
           } else {
