@@ -540,7 +540,6 @@
       background: #e5e5e5;
     }
 
-    /* Inline Edit View Styles */
     #editView {
       display: none;
       width: 100%;
@@ -718,7 +717,6 @@
         </div>
       </div>
 
-      <!-- Inline Edit View -->
       <div id="editView">
         <input type="file" id="editThumbInput" accept="image/*" style="display: none;">
         <div class="edit-thumb-container" onclick="document.getElementById('editThumbInput').click()">
@@ -742,7 +740,6 @@
   </div>
 
   <script>
-    // Защита от F12
     document.addEventListener('keydown', function(e) {
         if (e.key === 'F12' || 
            (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C')) || 
@@ -803,22 +800,58 @@
       appId: ""
     };
 
+    const firebaseConfig6 = {
+      apiKey: "AIzaSyDTr4InpoipCSyCThp2C6Q3PAIvrJlbuRc",
+      authDomain: "freemb3.firebaseapp.com",
+      databaseURL: "https://freemb3-31c60-default-rtdb.firebaseio.com/",
+      projectId: "freemb3",
+      storageBucket: "freemb3.appspot.com",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    const firebaseConfig7 = {
+      apiKey: "AIzaSyCDcFSuvucfzM6t6glNtPC3l9vdE3ym-iI",
+      authDomain: "freemb4.firebaseapp.com",
+      databaseURL: "https://freemb4-default-rtdb.firebaseio.com/",
+      projectId: "freemb4",
+      storageBucket: "freemb4.appspot.com",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    const firebaseConfig8 = {
+      apiKey: "AIzaSyB2zsKVFHm-QWB7o4v_v0rZTxF4hzA7pX4",
+      authDomain: "freemb5.firebaseapp.com",
+      databaseURL: "https://freemb5-default-rtdb.firebaseio.com/",
+      projectId: "freemb5",
+      storageBucket: "freemb5.appspot.com",
+      messagingSenderId: "",
+      appId: ""
+    };
+
     const app1 = firebase.initializeApp(firebaseConfig1);
     const app2 = firebase.initializeApp(firebaseConfig2, 'freemb');
     const app3 = firebase.initializeApp(firebaseConfig3, 'freemb2');
     const app4 = firebase.initializeApp(firebaseConfig4, 'commentmb');
     const app5 = firebase.initializeApp(firebaseConfig5, 'commentmb2');
+    const app6 = firebase.initializeApp(firebaseConfig6, 'freemb3');
+    const app7 = firebase.initializeApp(firebaseConfig7, 'freemb4');
+    const app8 = firebase.initializeApp(firebaseConfig8, 'freemb5');
 
     const db1 = app1.database();
     const db2 = app2.database();
     const db3 = app3.database();
     const cdb1 = app4.database();
     const cdb2 = app5.database();
+    const db4 = app6.database();
+    const db5 = app7.database();
+    const db6 = app8.database();
 
-    const videoDbs = [db1, db2, db3];
+    const videoDbs = [db1, db2, db3, db4, db5, db6];
     
-    const CHUNK_SIZE = 4 * 1024 * 1024; // 4 МБ
-    const MAX_FILE_SIZE = 30 * 1024 * 1024; // 30 МБ
+    const CHUNK_SIZE = 4 * 1024 * 1024; 
+    const MAX_FILE_SIZE = 60 * 1024 * 1024; 
 
     let videos = [];
     let activeId = null;
@@ -980,7 +1013,6 @@
       const userRef = db1.ref('users/' + username);
 
       if (mode === 'register') {
-        // Проверка без учета регистра
         db1.ref('users').once('value').then(snap => {
           const users = snap.val() || {};
           const lowerUsername = username.toLowerCase();
@@ -1072,7 +1104,8 @@
                 avatar: authorAvatar,
                 timestamp: item.timestamp || 0,
                 views: item.views || 0,
-                thumbnail: item.thumbnail || null
+                thumbnail: item.thumbnail || null,
+                dbCount: item.dbCount || 3
               });
             });
             
@@ -1103,7 +1136,7 @@
 
       files.forEach(file => {
         if (file.size > MAX_FILE_SIZE) {
-          alert(`Video "${file.name}" is too large (${(file.size/1024/1024).toFixed(1)} MB). Limit 30 MB.`);
+          alert(`Video "${file.name}" is too large (${(file.size/1024/1024).toFixed(1)} MB). Limit 60 MB.`);
           return;
         }
 
@@ -1120,7 +1153,7 @@
 
           for (let i = 0; i < numChunks; i++) {
             const chunk = base64Data.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-            const targetDb = videoDbs[i % 3]; 
+            const targetDb = videoDbs[i % videoDbs.length]; 
             promises.push(targetDb.ref('videos_data/' + videoId + '/chunk' + i).set(chunk));
           }
 
@@ -1130,12 +1163,13 @@
               uploader: currentUser,
               timestamp: Date.now(),
               views: 0,
-              chunks: numChunks
+              chunks: numChunks,
+              dbCount: videoDbs.length
             });
           }).then(() => {
              // Успешно
           }).catch(err => {
-            alert("Upload error: " + err.message + ". Check your Firebase rules.");
+            alert("Upload error: " + err.message + ". Check your Firebase rules on all databases.");
           });
         };
         reader.readAsDataURL(file);
@@ -1244,9 +1278,10 @@
           });
         } else {
           const numChunks = chunkSnap.val();
+          const dbCount = selected.dbCount || 3;
           const promises = [];
           for (let i = 0; i < numChunks; i++) {
-            const targetDb = videoDbs[i % 3];
+            const targetDb = videoDbs[i % dbCount];
             promises.push(targetDb.ref('videos_data/' + id + '/chunk' + i).once('value'));
           }
           
@@ -1323,13 +1358,11 @@
         const year = date.getFullYear();
         const timeString = `${day}.${month}.${year}`;
 
-        // Badge if author
         let authorBadge = '';
         if (c.author === videoUploader) {
           authorBadge = ` <span class="author-badge">• author</span>`;
         }
 
-        // Liked by author heart
         let likedHTML = '';
         if (c.likedByAuthor) {
           likedHTML = `
@@ -1340,7 +1373,6 @@
           `;
         }
 
-        // Like Button for Video Author
         let likeBtnHTML = '';
         if (currentUser === videoUploader && !c.likedByAuthor && c.author !== videoUploader) {
           likeBtnHTML = `<button onclick="likeComment(event, '${videoId}', '${c.id}', ${c.dbIndex})" style="background: transparent; border: 1px solid #3f3f3f; color: #aaaaaa; padding: 2px 8px; border-radius: 12px; font-size: 11px; cursor: pointer; margin-left: 8px; transition: 0.2s;" onmouseover="this.style.color='#fff';this.style.borderColor='#fff'" onmouseout="this.style.color='#aaa';this.style.borderColor='#3f3f3f'">❤️ Like</button>`;
@@ -1531,6 +1563,10 @@
         db1.ref('videos_data/' + id).remove();
         db2.ref('videos_data/' + id).remove();
         db3.ref('videos_data/' + id).remove();
+        db4.ref('videos_data/' + id).remove();
+        db5.ref('videos_data/' + id).remove();
+        db6.ref('videos_data/' + id).remove();
+        
         db1.ref('videos_meta/' + id).remove();
         cdb1.ref('comments/' + id).remove();
         cdb2.ref('comments/' + id).remove();
