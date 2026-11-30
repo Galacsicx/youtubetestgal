@@ -630,6 +630,41 @@
       color: #ffffff;
     }
 
+    .upload-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .upload-overlay.active {
+      display: flex;
+    }
+
+    .loader {
+      border: 4px solid #272727;
+      border-top: 4px solid #ffffff;
+      border-radius: 50%;
+      width: 50px;
+      height: 50px;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .upload-text {
+      font-size: 18px;
+      font-weight: 600;
+    }
+
     @media (max-width: 950px) {
       .main-layout {
         flex-direction: column;
@@ -649,6 +684,12 @@
   </style>
 </head>
 <body>
+
+  <div class="upload-overlay" id="uploadOverlay">
+    <div class="loader"></div>
+    <div class="upload-text">Uploading video... Please wait</div>
+    <div id="uploadProgress" style="color: #aaaaaa; font-size: 14px;"></div>
+  </div>
 
   <div class="auth-overlay" id="authOverlay">
     <div class="auth-box">
@@ -908,6 +949,8 @@
     const saveEditBtn = document.getElementById('saveEditBtn');
     const cancelEditBtn = document.getElementById('cancelEditBtn');
 
+    const uploadOverlay = document.getElementById('uploadOverlay');
+
     let mode = 'login';
     const defaultAvatar = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23aaaaaa"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>';
 
@@ -1140,7 +1183,7 @@
           return;
         }
 
-        alert("Uploading started. Please wait...");
+        uploadOverlay.classList.add('active');
 
         const cleanName = file.name.replace(/\.[^/.]+$/, "");
         const reader = new FileReader();
@@ -1167,8 +1210,10 @@
               dbCount: videoDbs.length
             });
           }).then(() => {
-             // Успешно
+             uploadOverlay.classList.remove('active');
+             loadVideos(); // Принудительно обновляем список после загрузки
           }).catch(err => {
+            uploadOverlay.classList.remove('active');
             alert("Upload error: " + err.message + ". Check your Firebase rules on all databases.");
           });
         };
@@ -1363,6 +1408,7 @@
           authorBadge = ` <span class="author-badge">• author</span>`;
         }
 
+        // Heart shown to EVERYONE if liked by author
         let likedHTML = '';
         if (c.likedByAuthor) {
           likedHTML = `
@@ -1373,9 +1419,14 @@
           `;
         }
 
+        // Like/Unlike button shown only to the AUTHOR
         let likeBtnHTML = '';
-        if (currentUser === videoUploader && !c.likedByAuthor && c.author !== videoUploader) {
-          likeBtnHTML = `<button onclick="likeComment(event, '${videoId}', '${c.id}', ${c.dbIndex})" style="background: transparent; border: 1px solid #3f3f3f; color: #aaaaaa; padding: 2px 8px; border-radius: 12px; font-size: 11px; cursor: pointer; margin-left: 8px; transition: 0.2s;" onmouseover="this.style.color='#fff';this.style.borderColor='#fff'" onmouseout="this.style.color='#aaa';this.style.borderColor='#3f3f3f'">❤️ Like</button>`;
+        if (currentUser === videoUploader && c.author !== videoUploader) {
+          if (c.likedByAuthor) {
+            likeBtnHTML = `<button onclick="toggleLike(event, '${videoId}', '${c.id}', ${c.dbIndex}, false)" style="background: transparent; border: 1px solid #ff4e4e; color: #ff4e4e; padding: 2px 8px; border-radius: 12px; font-size: 11px; cursor: pointer; margin-left: 8px; transition: 0.2s;">❤️ Liked</button>`;
+          } else {
+            likeBtnHTML = `<button onclick="toggleLike(event, '${videoId}', '${c.id}', ${c.dbIndex}, true)" style="background: transparent; border: 1px solid #3f3f3f; color: #aaaaaa; padding: 2px 8px; border-radius: 12px; font-size: 11px; cursor: pointer; margin-left: 8px; transition: 0.2s;" onmouseover="this.style.color='#fff';this.style.borderColor='#fff'" onmouseout="this.style.color='#aaa';this.style.borderColor='#3f3f3f'">❤️ Like</button>`;
+          }
         }
 
         const safeAuthor = escapeHTML(c.author);
@@ -1414,10 +1465,14 @@
       });
     }
 
-    window.likeComment = function(event, videoId, commentId, dbIndex) {
+    window.toggleLike = function(event, videoId, commentId, dbIndex, isLiking) {
       event.stopPropagation();
       const targetDb = dbIndex === 1 ? cdb1 : cdb2;
-      targetDb.ref(`comments/${videoId}/${commentId}/likedByAuthor`).set(true);
+      if (isLiking) {
+        targetDb.ref(`comments/${videoId}/${commentId}/likedByAuthor`).set(true);
+      } else {
+        targetDb.ref(`comments/${videoId}/${commentId}/likedByAuthor`).remove();
+      }
     };
 
     submitCommentBtn.addEventListener('click', submitComment);
